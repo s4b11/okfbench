@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     llm_stub: bool = False
     top_k: int = Field(5, ge=1, le=20)
     okf_hop_depth: int = Field(2, ge=0, le=3)
+    rate_limit_requests: int = Field(20, ge=0, le=1000)
+    rate_limit_window_seconds: int = Field(60, ge=1, le=3600)
     cors_origins: str = "*"
 
     @field_validator("database_url")

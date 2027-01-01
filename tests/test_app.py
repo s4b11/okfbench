@@ -18,6 +18,7 @@ from app.db import engine
 from app.retrieval.bm25 import BM25Retriever
 from app.retrieval.hybrid import HybridRetriever
 from app.retrieval.okf import OKFRetriever
+from app.routers.chat import _reset_rate_limits
 from app.services.llm import LLMResult, generate_answer
 
 
@@ -71,6 +72,14 @@ class RetrievalTests(unittest.TestCase):
             retriever = BM25Retriever(root)
             self.assertEqual([s.id for s in retriever.retrieve('apple')], ['a'])
 
+    def test_okf_tags_contribute_to_score(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'tagged.md').write_text('---\ntype: Concept\ntitle: Overview\ntags:\n- quantum\n---\nGeneral note.')
+            (root / 'plain.md').write_text('---\ntype: Concept\ntitle: Summary\n---\nGeneral note.')
+            retriever = OKFRetriever(root)
+            self.assertEqual([s.id for s in retriever.retrieve('quantum')], ['tagged'])
+
 
 class ProviderTests(unittest.TestCase):
     def test_provider_model_defaults(self):
@@ -86,7 +95,7 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual(result.provider, 'none')
             request.assert_not_called()
 
-    def test_render_database_url(self):
+    def test_postgres_database_url(self):
         for scheme in ['postgres://', 'postgresql://']:
             settings = Settings(_env_file=None, database_url=scheme + 'user:pass@host/db')
             self.assertEqual(settings.database_url, 'postgresql+psycopg://user:pass@host/db')
@@ -94,6 +103,7 @@ class ProviderTests(unittest.TestCase):
 
 class APITests(unittest.TestCase):
     def setUp(self):
+        _reset_rate_limits()
         self.client = TestClient(app)
         self.client.__enter__()
         self.addCleanup(self.client.__exit__, None, None, None)
@@ -112,7 +122,26 @@ class APITests(unittest.TestCase):
         runs = self.client.get('/api/runs', params={'session_id': ids[0]}).json()['runs']
         self.assertEqual(len(runs), 1)
         self.assertEqual(runs[0]['session_id'], ids[0])
+        detail = self.client.get(f"/api/runs/{runs[0]['id']}", params={'session_id': ids[0]})
+        self.assertEqual(detail.status_code, 200)
+        detail_json = detail.json()
+        self.assertEqual(detail_json['question'], 'nutrition approval')
+        self.assertIn('answer', detail_json)
+        self.assertIsInstance(detail_json['sources'], list)
+        self.assertEqual(self.client.get(f"/api/runs/{runs[0]['id']}", params={'session_id': ids[1]}).status_code, 404)
         self.assertEqual(self.client.get('/api/runs').status_code, 422)
+
+    def test_rate_limiting(self):
+        tight = Settings(_env_file=None, llm_stub=True, rate_limit_requests=2, rate_limit_window_seconds=60)
+        with patch('app.routers.chat.get_settings', return_value=tight):
+            for _ in range(2):
+                res = self.client.post('/api/chat', json={'question': 'nutrition'}, headers={'cf-connecting-ip': '203.0.113.9'})
+                self.assertEqual(res.status_code, 200)
+            blocked = self.client.post('/api/chat', json={'question': 'nutrition'}, headers={'cf-connecting-ip': '203.0.113.9'})
+            self.assertEqual(blocked.status_code, 429)
+            self.assertIn('Retry-After', blocked.headers)
+            other_ip = self.client.post('/api/chat', json={'question': 'nutrition'}, headers={'cf-connecting-ip': '203.0.113.10'})
+            self.assertEqual(other_ip.status_code, 200)
 
     def test_validation_and_provider_error(self):
         self.assertEqual(self.client.post('/api/chat', json={'question': '   '}).status_code, 400)
