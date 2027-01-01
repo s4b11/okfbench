@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=2" />
   <script>
     (function () {
       try {
@@ -23,105 +23,160 @@
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
-    <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+    <symbol id="i-compare" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   </svg>
 
-  <div class="app" id="app">
-
-    <main class="main" id="main">
-
-      <header class="topbar">
-        <div class="page-head">
+  <div class="app">
+    <header class="topbar">
+      <div class="page-head">
+        <div class="brand-lockup">
+          <img src="/static/letter-s.png" alt="" class="brand-mark" width="24" height="24" />
           <div class="head-text">
             <h1 class="page-title">{{ app_name }}</h1>
-            <p class="page-desc">Fictional Infant Guard knowledge. OKF concepts vs BM25 corpus RAG.</p>
-          </div>
-          <div class="head-actions">
-            <button type="button" class="icon-btn lg" id="themeBtn" aria-label="Switch theme">
-              <svg class="i theme-ico-sun" aria-hidden="true"><use href="#i-sun"/></svg>
-              <svg class="i theme-ico-moon" aria-hidden="true"><use href="#i-moon"/></svg>
-            </button>
-            <span class="badge t-info"><span class="dot"></span>LLM: {{ llm_mode }}</span>
-            <a class="btn secondary sm" href="https://github.com/s4b11/okfbench" target="_blank" rel="noopener">GitHub</a>
+            <p class="page-desc">Compare OKF linked concepts, BM25 keyword search, and hybrid retrieval on Infant Guard docs.</p>
           </div>
         </div>
-      </header>
+        <div class="head-actions">
+          <span class="badge {% if llm_mode == 'live' %}t-ok{% else %}t-neutral{% endif %}" title="{% if llm_mode == 'live' %}Using live LLM provider{% else %}Deterministic offline preview mode{% endif %}">
+            <span class="dot"></span>LLM: {{ llm_mode }}
+          </span>
+          <button type="button" class="icon-btn" id="themeBtn" aria-label="Switch color theme" title="Switch color theme">
+            <svg class="i theme-ico-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+            <svg class="i theme-ico-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+          </button>
+          <a class="btn secondary sm" href="https://github.com/s4b11/okfbench" target="_blank" rel="noopener">GitHub</a>
+        </div>
+      </div>
+    </header>
 
-      <div class="page">
-        <div class="main-grid">
-          <section class="stack-gap">
-            <div class="panel panel-pad">
-              <div class="controls-row">
-                <div class="mode-field flex-1">
-                  <label class="field-label" for="mode">Retrieval mode</label>
-                  <select id="mode" class="mode-toggle">
-                    <option value="okf">OKF linked concepts</option>
-                    <option value="bm25">BM25 keyword search</option>
-                    <option value="hybrid">Hybrid (OKF + BM25)</option>
-                  </select>
-                </div>
-                <button type="button" id="clear-chat" class="btn secondary sm">New session</button>
+    <main class="page">
+      <div class="workspace-grid">
+        <section class="chat-column" aria-label="Retrieval workspace">
+          <div class="mode-bar">
+            <div class="mode-bar-top">
+              <div class="segmented" role="radiogroup" aria-label="Retrieval mode" id="mode-group">
+                <button type="button" class="seg-btn is-active" role="radio" aria-checked="true" data-mode="okf">OKF concepts</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-mode="bm25" tabindex="-1">BM25 search</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-mode="hybrid" tabindex="-1">Hybrid</button>
               </div>
-              <p class="hint">
-                Ask the same question in each mode and compare latency, sources, and answer grounding.
-              </p>
+              <div class="mode-bar-actions">
+                <button type="button" id="compare-all" class="btn secondary sm" title="Run the same question across OKF, BM25, and Hybrid (Ctrl+Enter)">
+                  <svg class="i sm" aria-hidden="true"><use href="#i-compare"/></svg>
+                  <span>Compare all 3</span>
+                </button>
+                <button type="button" id="clear-chat" class="btn ghost sm" title="Start a fresh browser session">
+                  <svg class="i sm" aria-hidden="true"><use href="#i-plus"/></svg>
+                  <span>New session</span>
+                </button>
+              </div>
             </div>
+            <p id="mode-desc" class="mode-desc">Finds relevant concept pages, then follows their Markdown links (up to 2 hops).</p>
+          </div>
 
-            <div id="messages" class="messages scroll-panel" aria-live="polite"></div>
+          <div class="stream-shell">
+            <div id="messages" class="messages" aria-live="polite"></div>
 
-            <form id="chat-form" class="composer">
-              <input
-                id="question"
-                class="input-q"
-                type="text"
-                autocomplete="off"
-                maxlength="4000"
-                aria-label="Question about Infant Guard"
-                required
-                placeholder="Ask about Infant Guard modules, vaccines, nutrition, risk alerts..."
-              />
-              <button type="submit" class="btn primary">Ask</button>
-            </form>
-            <p id="status" class="status-line">Ready</p>
+            <div id="empty-state" class="empty-state">
+              <h2 class="empty-title">Compare retrieval side by side</h2>
+              <p class="empty-copy">Pick a question below or type your own. Each run uses the same source limit and answer model, sent independently without chat memory.</p>
+              <div id="starter-prompts" class="starter-list"></div>
+              <details class="more-samples">
+                <summary class="more-samples-toggle">
+                  <span>More sample questions</span>
+                  <svg class="i sm chev" aria-hidden="true"><use href="#i-chev"/></svg>
+                </summary>
+                <div id="sample-questions" class="sample-list"></div>
+              </details>
+            </div>
+          </div>
 
-            <details>
-              <summary class="section-label">Try a sample question</summary>
-              <div id="sample-questions" class="sample-list"></div>
-            </details>
+          <form id="chat-form" class="composer" novalidate>
+            <input
+              id="question"
+              class="input-q"
+              type="text"
+              autocomplete="off"
+              maxlength="4000"
+              aria-label="Question about Infant Guard"
+              placeholder="Ask about Infant Guard..."
+            />
+            <button type="submit" id="ask-btn" class="btn primary send-btn">
+              <span>Ask</span>
+              <svg class="i sm" aria-hidden="true"><use href="#i-send"/></svg>
+            </button>
+          </form>
+
+          <div class="composer-foot">
+            <p id="status" class="status-line" role="status">Ready</p>
+            <p class="shortcut-hint">Enter to ask &middot; Ctrl+Enter to compare all 3</p>
+          </div>
+
+          <details class="more-samples below-chat" id="below-samples" hidden>
+            <summary class="more-samples-toggle">
+              <span>Sample questions</span>
+              <svg class="i sm chev" aria-hidden="true"><use href="#i-chev"/></svg>
+            </summary>
+            <div id="sample-questions-drawer" class="sample-list"></div>
+          </details>
+        </section>
+
+        <aside class="inspector-column" aria-label="Metrics, sources, and run history">
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-head">Run metrics</h2>
+              <span id="metrics-badge" class="panel-meta"></span>
+            </div>
+            <div id="metrics"><p class="empty-soft">Metrics appear after your first run.</p></div>
+            <div id="comparison-wrap" hidden></div>
           </section>
 
-          <aside class="stack-gap">
-            <div class="panel panel-pad">
-              <h2 class="panel-head">Run metrics</h2>
-              <div id="metrics"><p class="empty-soft">No metrics yet.</p></div>
-            </div>
-
-            <div class="panel panel-pad">
+          <section class="panel">
+            <div class="panel-header">
               <h2 class="panel-head">Retrieved sources</h2>
-              <div id="sources" class="sources-list scroll-panel"><p class="empty-soft">No sources.</p></div>
+              <span id="sources-count" class="panel-meta"></span>
             </div>
+            <div id="sources" class="sources-list"><p class="empty-soft">Sources for the selected run appear here.</p></div>
+          </section>
 
-            <div class="panel panel-pad">
-              <h2 class="panel-head">Your recent runs</h2>
-              <div id="runs" class="runs-list scroll-panel"><p class="empty-soft">No runs logged yet.</p></div>
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-head">Recent runs</h2>
+              <span id="runs-count" class="panel-meta"></span>
             </div>
+            <div id="runs" class="runs-list"><p class="empty-soft">No runs in this session yet.</p></div>
+          </section>
 
-            <div class="explainer">
-              <p><strong>OKF:</strong> concept pages with YAML frontmatter and Markdown links. Search finds concepts, then follows their links.</p>
-              <p><strong>BM25:</strong> keyword search over corpus documents. Dense vector retrieval is not implemented.</p>
-              <p><strong>Hybrid:</strong> interleaves OKF concepts and BM25 documents for the same question.</p>
-              <p>OKF is a knowledge format that can also support vector RAG. These runs are examples, not an accuracy benchmark.</p>
+          <details class="about-note">
+            <summary class="about-toggle">
+              <span>About the modes &amp; sample data</span>
+              <svg class="i sm chev" aria-hidden="true"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="about-body">
+              <p><strong>OKF:</strong> concept pages with YAML frontmatter and Markdown links. Search finds seed concepts, then follows links up to 2 hops.</p>
+              <p><strong>BM25:</strong> classic keyword search over longer corpus documents. Dense vector embeddings are not implemented.</p>
+              <p><strong>Hybrid:</strong> alternates OKF and BM25 picks for the same question until reaching the source limit.</p>
+              <p>Infant Guard is fictional sample documentation, not clinical advice. OKF and corpus files differ slightly, so compare retrieved sources directly—these runs are not an accuracy benchmark.</p>
             </div>
-          </aside>
-        </div>
-
-        <footer class="site-footer">
-          Created by <a href="https://sabithsb.fermyon.app/" target="_blank" rel="noopener">Sabii</a>
-        </footer>
+          </details>
+        </aside>
       </div>
     </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>OKFBench Chat &middot; Created by <a href="https://sabithsb.fermyon.app/" target="_blank" rel="noopener">Sabii</a></span>
+        <span class="footer-note">Fictional Infant Guard documentation &middot; Not medical advice</span>
+      </div>
+    </footer>
   </div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=2"></script>
 </body>
 </html>
