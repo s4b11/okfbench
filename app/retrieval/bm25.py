@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.config import KNOWLEDGE_DIR, get_settings
-from app.retrieval.okf import RetrievedSource
+from app.retrieval.okf import STOPWORDS, RetrievedSource
 
 
 @dataclass
@@ -21,14 +21,10 @@ class CorpusDoc:
 
 
 _TOKEN = re.compile(r"[a-z0-9]+")
-_STOP = {
-    "the", "a", "an", "is", "are", "was", "were", "be", "to", "of", "and", "or", "in",
-    "on", "for", "with", "as", "by", "at", "from", "that", "this", "it", "its",
-}
 
 
 def tokenize(text: str) -> list[str]:
-    return [t for t in _TOKEN.findall(text.lower()) if t not in _STOP and len(t) > 1]
+    return [t for t in _TOKEN.findall(text.lower()) if t not in STOPWORDS and len(t) > 1]
 
 
 class BM25Index:

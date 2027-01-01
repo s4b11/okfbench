@@ -91,6 +91,13 @@ Open `https://okf-bench.sabithsb.in` in your browser, send a question, and verif
 
 ## Notes & Tradeoffs
 
-- **No always-on CPU:** `min_containers=0` (default) scales to zero when idle. `scaledown_window=300` keeps a container warm for 5 minutes after a request to minimize cold starts between consecutive visits.
-- **Edge timeout:** Standard Cloudflare Worker requests have shorter wall-clock limits than [app/services/llm.py](app/services/llm.py)'s 45s LLM timeout. Groq is usually fast enough to avoid this, but a stalled upstream call may surface as an edge timeout.
-- **Render cleanup:** Keep or remove [render.yaml](render.yaml) and [Procfile](Procfile) whenever you are ready—they are unused by Modal.
+- **No always-on CPU:** `min_containers=0` (default) scales to zero when idle. `max_containers=1` (with `max_inputs=20`) keeps connections well within Supabase free tier's Session pooler limit. `scaledown_window=300` keeps a container warm for 5 minutes after a request to minimize cold starts between consecutive visits (~10s on first cold start).
+- **Rate limiting:** `POST /api/chat` enforces a per-IP sliding window (`RATE_LIMIT_REQUESTS=20` per `RATE_LIMIT_WINDOW_SECONDS=60` by default; set `RATE_LIMIT_REQUESTS=0` to disable). The Cloudflare Worker forwards `cf-connecting-ip` so spoofed `x-forwarded-for` headers cannot bypass it.
+- **Rolling containers after redeploy:** Because `scaledown_window=300` keeps the previous warm container alive, run this after `modal deploy modal_app.py` if you want the new version to take effect immediately:
+  ```powershell
+  modal container list
+  modal container stop -y <container-id>
+  ```
+- **Static asset caching:** The Worker sets `cf: { cacheTtl: 0 }` and `Cache-Control: no-cache` on HTML, CSS, and JS responses so UI updates appear immediately.
+- **LLM timeout:** OpenAI/Groq calls use `timeout=25` and `max_retries=0` so stalled calls fail cleanly inside Cloudflare Worker limits.
+- **Old Render webhook:** If Render still shows failed deploys on GitHub pushes to `main` (because `render.yaml` was removed from `main`), disconnect or delete the old Blueprint/service in the Render Dashboard—your live site on `https://okf-bench.sabithsb.in` runs independently on Modal + Cloudflare.

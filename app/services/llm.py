@@ -59,7 +59,7 @@ def _chat_openai_compatible(base_url: str, api_key: str, model: str, question: s
             "content": f"Mode context follows.\n\n{context}\n\nQuestion: {question}",
         },
     ]
-    with OpenAI(api_key=api_key, base_url=base_url, timeout=45, max_retries=1) as client:
+    with OpenAI(api_key=api_key, base_url=base_url, timeout=25, max_retries=0) as client:
         resp = client.chat.completions.create(model=model, messages=messages, temperature=0.2)
     choice = resp.choices[0].message.content or ""
     usage = getattr(resp, "usage", None)

@@ -9,6 +9,12 @@ import yaml
 
 from app.config import KNOWLEDGE_DIR, get_settings
 
+STOPWORDS = {
+    "the", "a", "an", "is", "are", "was", "were", "be", "to", "of", "and", "or", "in",
+    "on", "for", "with", "as", "by", "at", "from", "that", "this", "it", "its",
+    "what", "how", "why", "do", "does",
+}
+
 
 @dataclass
 class Concept:
@@ -68,15 +74,16 @@ class OKFRetriever:
             )
 
     def _score(self, concept: Concept, tokens: set[str]) -> float:
-        words = set(re.findall(r"[a-z0-9]+", (concept.title + " " + concept.summary + " " + concept.body).lower()))
+        tags_text = " ".join(str(t) for t in concept.tags) if isinstance(concept.tags, list) else ""
+        words = set(re.findall(r"[a-z0-9]+", (concept.title + " " + concept.summary + " " + tags_text + " " + concept.body).lower()))
         title = set(re.findall(r"[a-z0-9]+", concept.title.lower()))
-        return len(tokens & words) + 2.5 * len(tokens & title)
+        tags = set(re.findall(r"[a-z0-9]+", tags_text.lower()))
+        return len(tokens & words) + 2.5 * len(tokens & title) + 1.0 * len(tokens & tags)
 
     def retrieve(self, question: str, top_k: int | None = None) -> list[RetrievedSource]:
         settings = get_settings()
         k = top_k or settings.top_k
-        tokens = set(re.findall(r"[a-z0-9]+", question.lower()))
-        tokens -= {"the", "a", "an", "is", "are", "what", "how", "why", "do", "does", "in", "of", "to", "for", "and", "or"}
+        tokens = set(re.findall(r"[a-z0-9]+", question.lower())) - STOPWORDS
         ranked = sorted(((self._score(c, tokens), c.id) for c in self.concepts.values()), reverse=True)
         ranked = [(score, cid) for score, cid in ranked if score > 0]
         seed_count = min(2, k) if settings.okf_hop_depth else k

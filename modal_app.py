@@ -27,6 +27,7 @@ app = modal.App("okfbench-chat")
     secrets=[modal.Secret.from_name("okfbench-secrets")],
     env={"PYTHONPATH": "/root"},
     min_containers=0,
+    max_containers=1,
     scaledown_window=300,
 )
 @modal.concurrent(max_inputs=20)

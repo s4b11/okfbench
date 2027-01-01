@@ -206,7 +206,9 @@
       '<table class="cmp-table">' +
       '<thead><tr><th>Mode</th><th>Retr.</th><th>Total</th><th>Tok</th><th>Src</th></tr></thead>' +
       '<tbody>' + rows + '</tbody>' +
-      '</table></div>';
+      '</table>' +
+      '<p class="metrics-note">First run after idle may include TLS/DB warmup.</p>' +
+      '</div>';
 
     comparisonWrapEl.querySelectorAll('.cmp-row').forEach((row) => {
       const pick = () => selectRun(Number(row.dataset.runId));
@@ -447,6 +449,7 @@
       setStatus('Enter a question first to compare all 3 modes', 'err');
       return;
     }
+    const prevMode = currentMode;
     setBusy(true);
     const echo = q !== lastQuestion || messagesEl.children.length === 0;
     if (echo) appendUserMessage(q);
@@ -463,6 +466,7 @@
         setStatus('Compared ' + bucket.size + ' modes — click any row or card to inspect sources');
       }
     } finally {
+      setMode(prevMode);
       setBusy(false);
     }
   }
@@ -487,7 +491,7 @@
       runsEl.innerHTML = runs.map((r) => {
         const cached = runCache.has(r.id);
         const sel = r.id === selectedRunId ? ' is-selected' : '';
-        return '<button type="button" class="run-card' + sel + '" data-run-id="' + r.id + '" data-q="' + escapeHtml(r.question) + '" data-mode="' + escapeHtml(r.mode) + '" title="' + (cached ? 'Inspect this run' : 'Click to load question into composer') + '">' +
+        return '<button type="button" class="run-card' + sel + '" data-run-id="' + r.id + '" data-q="' + escapeHtml(r.question) + '" data-mode="' + escapeHtml(r.mode) + '" title="' + (cached ? 'Inspect this run' : 'Open saved answer and sources') + '">' +
           '<div class="run-top">' +
           '<span class="mode-pill ' + escapeHtml(r.mode) + '">' + escapeHtml(MODE_META[r.mode] ? MODE_META[r.mode].short : r.mode) + '</span>' +
           '<span class="run-lat">' + Math.round(r.latency_ms) + ' ms</span>' +
@@ -498,17 +502,43 @@
       }).join('');
 
       runsEl.querySelectorAll('.run-card').forEach((card) => {
-        card.addEventListener('click', () => {
+        card.addEventListener('click', async () => {
           const rid = Number(card.dataset.runId);
           if (runCache.has(rid)) {
             selectRun(rid);
             const targetMsg = messagesEl.querySelector('.msg-assistant[data-run-id="' + rid + '"]');
             if (targetMsg) targetMsg.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-          } else {
+            return;
+          }
+          try {
+            setStatus('Loading saved run #' + rid + '...');
+            const res = await fetch('/api/runs/' + encodeURIComponent(rid) + '?session_id=' + encodeURIComponent(sessionId));
+            if (!res.ok) throw new Error('Could not load saved run');
+            const run = await res.json();
+            runCache.set(run.run_id, run);
+            const qKey = normQ(run.question);
+            if (!compareByQuestion.has(qKey)) compareByQuestion.set(qKey, new Map());
+            if (!compareByQuestion.get(qKey).has(run.mode)) compareByQuestion.get(qKey).set(run.mode, run);
+
+            let msgCard = messagesEl.querySelector('.msg-assistant[data-run-id="' + rid + '"]');
+            if (!msgCard) {
+              if (qKey !== normQ(lastQuestion)) {
+                appendUserMessage(run.question);
+                lastQuestion = run.question;
+              }
+              msgCard = document.createElement('article');
+              populateAnswerCard(msgCard, run);
+              messagesEl.appendChild(msgCard);
+              syncEmptyState();
+            }
+            selectRun(run.run_id);
+            msgCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            setStatus('Loaded saved run #' + rid);
+          } catch {
             input.value = card.dataset.q;
             if (MODE_META[card.dataset.mode]) setMode(card.dataset.mode);
             input.focus();
-            setStatus('Loaded question from run #' + rid + ' — press Ask to re-run');
+            setStatus('Could not load saved run #' + rid + ' — question loaded into composer', 'err');
           }
         });
       });

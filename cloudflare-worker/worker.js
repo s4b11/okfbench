@@ -18,6 +18,11 @@ export default {
     headers.delete("host");
     headers.set("x-forwarded-host", incomingUrl.host);
     headers.set("x-forwarded-proto", "https");
+    const clientIp = request.headers.get("cf-connecting-ip");
+    if (clientIp) {
+      headers.set("cf-connecting-ip", clientIp);
+      headers.set("x-forwarded-for", clientIp);
+    }
 
     const hasBody = request.method !== "GET" && request.method !== "HEAD";
     const upstreamRequest = new Request(targetUrl.toString(), {
@@ -30,6 +35,16 @@ export default {
     try {
       const response = await fetch(upstreamRequest, { cf: { cacheTtl: 0 } });
       const responseHeaders = new Headers(response.headers);
+
+      // Avoid 4-hour browser caching of app HTML/CSS/JS across deploys.
+      const ct = responseHeaders.get("content-type") || "";
+      if (
+        ct.includes("text/html") ||
+        (incomingUrl.pathname.startsWith("/static/") &&
+          (incomingUrl.pathname.endsWith(".css") || incomingUrl.pathname.endsWith(".js")))
+      ) {
+        responseHeaders.set("cache-control", "no-cache");
+      }
 
       // Keep redirects pointed at the public custom subdomain.
       const location = responseHeaders.get("location");
