@@ -1,72 +1,91 @@
 # OKFBench Chat
 
-A small demo for exploring how knowledge structure changes retrieval.
+A small web app that lets you see how organizing docs differently changes what an AI assistant finds and answers.
 
-[Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
+[Live demo](https://okf-bench.sabithsb.in/) · [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
 
-| Mode | What it does |
+## What it compares
+
+| Mode | Plain-English version |
 | --- | --- |
-| OKF | Finds relevant concept pages, then follows their Markdown links. |
-| BM25 | Ranks corpus documents by keyword relevance. |
-| Hybrid | Alternates OKF and BM25 results. |
+| **OKF** | Finds the best matching **note cards** (one topic per file), then follows their Markdown links to pull in related cards. |
+| **BM25** | Classic **smart keyword search** over longer documents. Ranks pages by matching words, with no link following. |
+| **Hybrid** | **Takes turns** picking results from OKF and BM25 until it hits the source limit. |
 
-All modes use the same source limit and answer model. The app shows retrieved evidence, retrieval and generation time, and provider-reported token usage. Timings exclude database writes and browser rendering.
+Every mode uses the same source limit (5 by default) and the same answer model. You can see which sources were picked, how long retrieval and the answer took, and how many tokens were used. (Timings leave out database writes and browser rendering.)
 
-**Dense embeddings are not implemented.** OKF is a knowledge format, while RAG is a retrieval-and-generation pipeline. OKF content can also be used with vector search. This project explores those ideas; it does not establish an accuracy or performance winner.
+A few honest notes:
+- There is **no vector / embedding search** here—just linked concept cards vs. keyword search.
+- **Infant Guard** is a fictional newborn-care app used as sample data. It is not a real medical system or clinical advice.
+- The note cards and longer docs cover the same topic, but they aren't word-for-word identical.
+- This is a hands-on explorer, not a benchmark that declares a winner.
 
-The dataset describes **Infant Guard**, a fictional newborn-care product. It is sample documentation, not an implemented medical system. The concept and corpus versions cover the same domain but are not fact-identical.
+## Try it out
 
-## Run locally
+Ask **"How does an approved nutrition plan reach parents?"** and click **Compare all 3** (or press `Ctrl+Enter`) to run it in every mode. Click any bracketed citation like `[nutrition-plan-module]` to jump straight to that source, and compare what each mode actually found before looking at speed or scores.
 
-Python 3.12+:
+Each question is sent on its own—earlier messages in the chat aren't used as context. Score numbers only make sense within the same mode, not across modes.
+
+## Run it on your computer
+
+You need Python 3.12+.
 
 ```bash
 python -m venv .venv
 ```
 
-Activate the environment (`.venv\Scripts\Activate.ps1` on Windows, `source .venv/bin/activate` on macOS/Linux), then:
+Activate the virtual environment:
+- **Windows (PowerShell):** `.venv\Scripts\Activate.ps1`
+- **macOS / Linux:** `source .venv/bin/activate`
+
+Install packages and start the app:
 
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-Open http://127.0.0.1:8000. SQLite and an offline retrieval preview work without API keys.
+Open `http://127.0.0.1:8000`. It works right away with local SQLite and offline preview answers—no API key needed.
 
-For generated answers, copy `.env.example` to `.env` and set `GROQ_API_KEY` or `OPENAI_API_KEY`. Groq is used when both are set. `LLM_MODEL` is an optional override; defaults are `openai/gpt-oss-20b` for Groq and `gpt-4o-mini` for OpenAI. `LLM_STUB=true` forces the offline preview, which reports zero LLM tokens.
+### Turn on real AI answers (optional)
 
-## Try a comparison
+Copy `.env.example` to `.env` and add either `GROQ_API_KEY` or `OPENAI_API_KEY`.
+- If both are set, **Groq** is used.
+- Default models are `openai/gpt-oss-20b` (Groq) and `gpt-4o-mini` (OpenAI). Set `LLM_MODEL` to pick a different one.
+- Set `LLM_STUB=true` to force offline preview answers (always reports 0 tokens).
 
-Ask **“How does an approved nutrition plan reach parents?”** in each mode. Inspect the citations and retrieved sources before comparing the timings. Scores are local to each retriever and are not confidence estimates. The app sends each question independently; it does not use earlier messages as context.
+If you edit files inside `knowledge/`, restart the app to pick up the changes.
 
-`TOP_K` limits the total sources per run (default 5). The OKF path starts with up to two keyword-ranked concepts and follows links up to `OKF_HOP_DEPTH` (default 2), stopping at that source limit. Hybrid alternates the two result lists; it is not a learned reranker.
+### Settings you can tweak
 
-## Files
+- `TOP_K` — max sources returned per run (default `5`).
+- `OKF_HOP_DEPTH` — how many links deep OKF follows from its top 2 matching cards (default `2`).
+- `DATABASE_URL` — defaults to local SQLite; point it to Postgres if you want an external database.
 
-- `app/retrieval/`: OKF traversal, BM25, and hybrid.
-- `app/routers/chat.py`: chat requests and session run history.
-- `app/services/llm.py`: Groq/OpenAI calls and offline preview.
-- `knowledge/`: 24 concept pages and 12 corpus documents.
-- `static/`, `templates/`: plain JavaScript, CSS, and HTML.
-- `tests/`: retrieval and API regression checks.
+## What's in each folder
 
-The concept bundle uses YAML `type`, `title`, and `description`, plus Markdown links. Its IDs come from file paths. The small loader handles this bundle's local links; it is not a general OKF validation tool. See the [OKF specification](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md).
+- `app/retrieval/` — the OKF link follower, BM25 keyword search, and hybrid mixer.
+- `app/routers/chat.py` — handles chat requests and saves run history.
+- `app/services/llm.py` — calls Groq or OpenAI, or returns the offline preview.
+- `knowledge/` — 24 linked concept cards (`okf/`) and 12 longer docs (`corpus/`).
+- `static/` & `templates/` — plain HTML, CSS, and JavaScript (no frontend build step).
+- `tests/` — quick checks for retrieval and the API.
 
 ## API
 
-- `GET /health`: app and provider configuration status.
-- `POST /api/chat`: `{ "question": "...", "mode": "okf" }`; modes are `okf`, `bm25`, and `hybrid`.
-- `GET /api/runs?session_id=...`: recent runs for that session.
+- `GET /health` — tells you if the app is up, whether it's using live AI or offline preview, and which database it uses.
+- `POST /api/chat` — send `{ "question": "...", "mode": "okf" }` (`okf`, `bm25`, or `hybrid`).
+- `GET /api/runs?session_id=...` — lists recent runs for that session.
 
-The chat response contains a random session ID. The browser saves it locally; **New session** starts fresh but does not delete database records. Session IDs are bearer identifiers, not user accounts. API details are at `/docs`. The former `vector` mode is now named `bm25`.
+The response includes a random session ID that your browser saves locally. Clicking **New session** clears the screen and starts a new ID, but doesn't delete anything from the database. Interactive API docs live at `/docs`.
 
-## Check and run
+## Run the checks
 
 ```bash
 pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
 ```
 
-SQLite is the local default. Set `DATABASE_URL` for Postgres, and restart the app after editing knowledge files.
+---
 
 MIT licensed. Created by [Sabii](https://sabithsb.fermyon.app/).
