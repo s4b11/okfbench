@@ -2,7 +2,7 @@
 
 A small demo for exploring how knowledge structure changes retrieval.
 
-[Live demo](https://okfbench-chat.onrender.com/) · [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
+[Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
 
 | Mode | What it does |
 | --- | --- |
@@ -60,13 +60,13 @@ The concept bundle uses YAML `type`, `title`, and `description`, plus Markdown l
 
 The chat response contains a random session ID. The browser saves it locally; **New session** starts fresh but does not delete database records. Session IDs are bearer identifiers, not user accounts. API details are at `/docs`. The former `vector` mode is now named `bm25`.
 
-## Check and deploy
+## Check and run
 
 ```bash
 pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
 ```
 
-`render.yaml` deploys the app with Postgres. Set the provider key in Render, and use the database connection URL supplied by Render. SQLite remains the local default. Restart the app after editing knowledge files.
+SQLite is the local default. Set `DATABASE_URL` for Postgres, and restart the app after editing knowledge files.
 
 MIT licensed. Created by [Sabii](https://sabithsb.fermyon.app/).
